@@ -54,6 +54,19 @@
 
         </div>
 
+
+        <button
+            id="themeToggle"
+            class="theme-toggle"
+            type="button"
+            aria-label="Switch to dark mode"
+            aria-pressed="false"
+            title="Switch theme"
+        >
+            <span class="theme-icon theme-sun" aria-hidden="true">☀</span>
+            <span class="theme-icon theme-moon" aria-hidden="true">☾</span>
+            <span class="theme-toggle-thumb" aria-hidden="true"></span>
+        </button>
     </header>
 
 
@@ -194,6 +207,34 @@
 <!-- ==========================================================
      APPLICATION SCRIPT
      ========================================================== -->
+
+<script>
+(() => {
+    const KEY = "ai-video-summarizer-theme";
+    const root = document.documentElement;
+    const button = document.getElementById("themeToggle");
+    if (!button) return;
+
+    const saved = localStorage.getItem(KEY);
+    const initial = saved === "dark" || saved === "light"
+        ? saved
+        : (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+
+    function applyTheme(theme) {
+        const isDark = theme === "dark";
+        root.setAttribute("data-theme", theme);
+        button.setAttribute("aria-pressed", String(isDark));
+        button.setAttribute("aria-label", isDark ? "Switch to light mode" : "Switch to dark mode");
+        button.setAttribute("title", isDark ? "Switch to light mode" : "Switch to dark mode");
+        localStorage.setItem(KEY, theme);
+    }
+
+    applyTheme(initial);
+    button.addEventListener("click", () => {
+        applyTheme(root.getAttribute("data-theme") === "dark" ? "light" : "dark");
+    });
+})();
+</script>
 
 <script src="script.js?v=9.3.5"></script>
 
