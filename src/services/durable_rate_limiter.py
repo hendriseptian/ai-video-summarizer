@@ -6,9 +6,20 @@ counter update inside the object, avoiding KV read-modify-write races.
 import hashlib
 import json
 import time
-from urllib.parse import parse_qs, quote, urlsplit
+from urllib.parse import parse_qs, urlsplit
 
-from workers import DurableObject, Response
+try:
+    from workers import DurableObject, Response
+except ImportError:  # Local unit tests run outside the Cloudflare Workers runtime.
+    class DurableObject:
+        def __init__(self, ctx, env):
+            self.ctx = ctx
+            self.env = env
+
+    class Response:
+        def __init__(self, body, headers=None):
+            self.body = body
+            self.headers = headers or {}
 
 
 def _client_key(request):
@@ -46,8 +57,7 @@ class RequestRateLimiter(DurableObject):
     """One serialized, persistent counter per client identity."""
 
     def __init__(self, ctx, env):
-        self.ctx = ctx
-        self.env = env
+        super().__init__(ctx, env)
         self.ctx.storage.sql.exec(
             """CREATE TABLE IF NOT EXISTS request_windows (
                 window_start INTEGER PRIMARY KEY,
