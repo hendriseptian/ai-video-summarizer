@@ -59,7 +59,17 @@ class BackendCompatibilityTests(unittest.TestCase):
 
     def test_transcript_and_request_limits_are_defined(self):
         self.assertIn("MAX_ANALYZE_REQUEST_BYTES", self.source)
+        self.assertIn("MAX_MONITORING_REQUEST_BYTES", self.source)
         self.assertIn("MAX_TRANSCRIPT_CHARS", self.source)
+
+    def test_chunked_analysis_carries_limited_prior_context(self):
+        self.assertIn("previous_context", self.source)
+        self.assertIn("chunk_context_chars = 3000", self.source)
+        self.assertIn("CURRENT TRANSCRIPT CHUNK", self.source)
+
+    def test_gemini_model_is_configurable_without_frontend_changes(self):
+        self.assertIn('AI_MODEL = "gemini-3.8-flash"', self.source)
+        self.assertIn('"GEMINI_MODEL"', self.source)
 
     def test_gemini_response_text_is_extracted(self):
         response = {
