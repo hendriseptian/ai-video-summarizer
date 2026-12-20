@@ -4563,11 +4563,27 @@ AGGREGATION DATA:
 
 """ + aggregation_text
 
-        result = await run_ai(
-            MONITORING_SYSTEM_PROMPT,
-            prompt,
-            5000
-        )
+        # Track Gemini usage for report generation as well as video analysis.
+        ai_usage = {
+            "calls": 0,
+            "prompt_tokens": 0,
+            "output_tokens": 0,
+            "thinking_tokens": 0,
+            "total_tokens": 0,
+            "model_version": getattr(env, "GEMINI_MODEL", AI_MODEL)
+        }
+        usage_token = AI_USAGE_CONTEXT.set(ai_usage)
+        try:
+            result = await run_ai(
+                MONITORING_SYSTEM_PROMPT,
+                prompt,
+                5000
+            )
+        finally:
+            AI_USAGE_CONTEXT.reset(usage_token)
+            quota_kv = getattr(env, "QUOTA_KV", None)
+            if quota_kv is not None and ai_usage.get("calls", 0) > 0:
+                await record_usage(quota_kv, request, ai_usage)
 
         report = normalize_monitoring_report(
             parse_ai_json(result)
