@@ -1920,3 +1920,61 @@ button:focus-visible, input:focus-visible {
         transform: translateY(-1px);
     }
 }
+
+
+/* Follow-up polish: neutral AI visual and matched information panels */
+.visual-wave {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    width: 52px;
+    height: 42px;
+}
+
+.visual-wave i {
+    display: block;
+    width: 5px;
+    border-radius: 999px;
+    background: linear-gradient(180deg, #62d7ff, #6677ff);
+    box-shadow: 0 0 10px rgba(69, 174, 255, .35);
+}
+
+.visual-wave i:nth-child(1),
+.visual-wave i:nth-child(5) { height: 13px; }
+.visual-wave i:nth-child(2),
+.visual-wave i:nth-child(4) { height: 25px; }
+.visual-wave i:nth-child(3) { height: 37px; }
+
+/* The transcript stays inside a panel matching Video Information height. */
+@media (min-width: 801px) {
+    .transcript-card {
+        height: 256px;
+        min-height: 256px;
+        overflow: hidden;
+    }
+
+    #transcript {
+        height: 174px;
+        min-height: 0;
+        max-height: 174px;
+        overflow-y: auto;
+        overflow-x: hidden;
+        box-sizing: border-box;
+    }
+}
+
+@media (max-width: 800px) {
+    .transcript-card {
+        height: auto;
+        min-height: 190px;
+        overflow: visible;
+    }
+
+    #transcript {
+        height: auto;
+        min-height: 112px;
+        max-height: 300px;
+        overflow-y: auto;
+    }
+}
