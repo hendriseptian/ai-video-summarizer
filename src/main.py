@@ -2987,6 +2987,71 @@ def synchronize_language_analysis(result):
         synced_id_recommendations
     )
 
+    # Advanced categorical decisions and source quotations are canonical
+    # in English. Keep Indonesian explanations, but lock these fields.
+    en_advanced = en.get("advanced_intelligence", {})
+    id_advanced = id_block.get("advanced_intelligence", {})
+    if isinstance(en_advanced, dict) and isinstance(id_advanced, dict):
+        en_root = en_advanced.get("root_cause_analysis", {})
+        id_root = id_advanced.get("root_cause_analysis", {})
+        if isinstance(en_root, dict) and isinstance(id_root, dict):
+            id_root["evidence"] = json.loads(json.dumps(
+                en_root.get("evidence", [])
+            ))
+            id_advanced["root_cause_analysis"] = id_root
+
+        for section_name in [
+            "argument_evaluation",
+            "fact_vs_opinion",
+            "contradictions"
+        ]:
+            en_items = en_advanced.get(section_name, [])
+            id_items = id_advanced.get(section_name, [])
+            if isinstance(en_items, list) and isinstance(id_items, list):
+                for index, en_item in enumerate(en_items):
+                    if index >= len(id_items):
+                        break
+                    id_item = id_items[index]
+                    if not isinstance(en_item, dict) or not isinstance(id_item, dict):
+                        continue
+                    if section_name == "argument_evaluation":
+                        id_item["assessment"] = en_item.get("assessment", "")
+                        id_item["supporting_evidence"] = json.loads(json.dumps(
+                            en_item.get("supporting_evidence", [])
+                        ))
+                        id_item["counter_evidence"] = json.loads(json.dumps(
+                            en_item.get("counter_evidence", [])
+                        ))
+                    elif section_name == "fact_vs_opinion":
+                        id_item["classification"] = en_item.get("classification", "")
+                        id_item["evidence"] = json.loads(json.dumps(
+                            en_item.get("evidence", [])
+                        ))
+                    else:
+                        id_item["evidence_a"] = json.loads(json.dumps(
+                            en_item.get("evidence_a", [])
+                        ))
+                        id_item["evidence_b"] = json.loads(json.dumps(
+                            en_item.get("evidence_b", [])
+                        ))
+
+        en_bias = en_advanced.get("bias_and_framing", {})
+        id_bias = id_advanced.get("bias_and_framing", {})
+        if isinstance(en_bias, dict) and isinstance(id_bias, dict):
+            id_bias["confidence"] = en_bias.get("confidence", "low")
+            id_bias["evidence"] = json.loads(json.dumps(
+                en_bias.get("evidence", [])
+            ))
+            id_advanced["bias_and_framing"] = id_bias
+
+        en_quality = en_advanced.get("evidence_quality", {})
+        id_quality = id_advanced.get("evidence_quality", {})
+        if isinstance(en_quality, dict) and isinstance(id_quality, dict):
+            id_quality["overall"] = en_quality.get("overall", "low")
+            id_advanced["evidence_quality"] = id_quality
+
+        id_block["advanced_intelligence"] = id_advanced
+
     result["en"] = en
     result["id"] = id_block
 
