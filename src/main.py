@@ -6,7 +6,7 @@ import httpx2 as httpx
 
 from services.gemini_client import generate_content, GeminiAPIError
 from services.request_guard import check_request_limit
-from services.durable_rate_limiter import RequestRateLimiter, check_durable_request_limit
+from services.durable_rate_limiter import (\n    RequestRateLimiter, check_durable_request_limit,\n    check_durable_daily_quota, record_durable_gemini_usage,\n)
 from services.gemini_quota import check_daily_quota, record_usage
 
 import ast
@@ -56,22 +56,34 @@ async def protect_expensive_endpoints(request: Request, call_next):
         return await call_next(request)
 
     quota_kv = getattr(env, "QUOTA_KV", None)
-    if quota_kv is not None:
+    rate_limiter = getattr(env, "REQUEST_RATE_LIMITER", None)
+    if rate_limiter is not None:
+        try:
+            daily_allowed, daily_usage, daily_reason = await check_durable_daily_quota(
+                rate_limiter, request, request_limit=100, token_limit=2000000
+            )
+        except Exception:
+            daily_allowed, daily_usage, daily_reason = await check_daily_quota(
+                quota_kv, request, call_limit=100, token_limit=2000000
+            ) if quota_kv is not None else (True, None, "quota_store_unavailable")
+    elif quota_kv is not None:
         daily_allowed, daily_usage, daily_reason = await check_daily_quota(
             quota_kv, request, call_limit=100, token_limit=2000000
         )
-        if not daily_allowed:
-            return JSONResponse(
-                status_code=429,
-                content={
-                    "status": "error",
-                    "message": "Daily AI usage limit reached. Please try again tomorrow.",
-                    "error": "Daily AI usage limit reached. Please try again tomorrow.",
-                    "error_type": daily_reason,
-                    "http_status": 429,
-                },
-                headers={"Retry-After": "3600"},
-            )
+    else:
+        daily_allowed, daily_usage, daily_reason = True, None, "quota_store_unavailable"
+    if not daily_allowed:
+        return JSONResponse(
+            status_code=429,
+            content={
+                "status": "error",
+                "message": "Daily AI usage limit reached. Please try again tomorrow.",
+                "error": "Daily AI usage limit reached. Please try again tomorrow.",
+                "error_type": daily_reason,
+                "http_status": 429,
+            },
+            headers={"Retry-After": "3600"},
+        )
 
     rate_limiter = getattr(env, "REQUEST_RATE_LIMITER", None)
     if rate_limiter is not None:
@@ -4592,9 +4604,17 @@ AGGREGATION DATA:
             )
         finally:
             AI_USAGE_CONTEXT.reset(usage_token)
+            rate_limiter = getattr(env, "REQUEST_RATE_LIMITER", None)
             quota_kv = getattr(env, "QUOTA_KV", None)
-            if quota_kv is not None and ai_usage.get("calls", 0) > 0:
-                await record_usage(quota_kv, request, ai_usage)
+            if ai_usage.get("calls", 0) > 0:
+                try:
+                    if rate_limiter is not None:
+                        await record_durable_gemini_usage(rate_limiter, request, ai_usage)
+                    elif quota_kv is not None:
+                        await record_usage(quota_kv, request, ai_usage)
+                except Exception:
+                    # Usage telemetry must never mask the endpoint's result/error.
+                    pass
 
         report = normalize_monitoring_report(
             parse_ai_json(result)
@@ -4937,9 +4957,17 @@ async def analyze(
             AI_USAGE_CONTEXT.reset(usage_token)
             # Persist all measured successful Gemini calls, even if a later
             # analysis step fails. KV errors must never mask the main result.
+            rate_limiter = getattr(env, "REQUEST_RATE_LIMITER", None)
             quota_kv = getattr(env, "QUOTA_KV", None)
-            if quota_kv is not None and ai_usage.get("calls", 0) > 0:
-                await record_usage(quota_kv, request, ai_usage)
+            if ai_usage.get("calls", 0) > 0:
+                try:
+                    if rate_limiter is not None:
+                        await record_durable_gemini_usage(rate_limiter, request, ai_usage)
+                    elif quota_kv is not None:
+                        await record_usage(quota_kv, request, ai_usage)
+                except Exception:
+                    # Usage telemetry must never mask the endpoint's result/error.
+                    pass
 
         # ----------------------------------------------------
         # FINAL RESPONSE
