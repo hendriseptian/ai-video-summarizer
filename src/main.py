@@ -6,6 +6,7 @@ import httpx2 as httpx
 
 from services.gemini_client import generate_content, GeminiAPIError
 from services.request_guard import check_request_limit
+from services.durable_rate_limiter import check_durable_request_limit
 from services.gemini_quota import check_daily_quota, record_usage
 
 import ast
@@ -45,41 +46,52 @@ app.add_middleware(
 
 @app.middleware("http")
 async def protect_expensive_endpoints(request: Request, call_next):
-    """Apply a coarse per-client limit to AI-cost endpoints.
+    """Protect AI-cost endpoints with durable rate limiting when configured.
 
-    The existing API remains compatible. KV failures fail open so a
-    transient storage issue does not disable analysis or report generation.
+    Daily usage accounting remains KV-backed. Request-rate enforcement uses a
+    Durable Object when available; KV remains a compatibility fallback.
     """
     protected_paths = {"/analyze", "/monitoring-report"}
     if request.method != "POST" or request.url.path not in protected_paths:
         return await call_next(request)
 
     quota_kv = getattr(env, "QUOTA_KV", None)
-    if quota_kv is None:
-        return await call_next(request)
-
-    daily_allowed, daily_usage, daily_reason = await check_daily_quota(
-        quota_kv, request, call_limit=100, token_limit=2000000
-    )
-    if not daily_allowed:
-        return JSONResponse(
-            status_code=429,
-            content={
-                "status": "error",
-                "message": "Daily AI usage limit reached. Please try again tomorrow.",
-                "error": "Daily AI usage limit reached. Please try again tomorrow.",
-                "error_type": daily_reason,
-                "http_status": 429,
-            },
-            headers={"Retry-After": "3600"},
+    if quota_kv is not None:
+        daily_allowed, daily_usage, daily_reason = await check_daily_quota(
+            quota_kv, request, call_limit=100, token_limit=2000000
         )
+        if not daily_allowed:
+            return JSONResponse(
+                status_code=429,
+                content={
+                    "status": "error",
+                    "message": "Daily AI usage limit reached. Please try again tomorrow.",
+                    "error": "Daily AI usage limit reached. Please try again tomorrow.",
+                    "error_type": daily_reason,
+                    "http_status": 429,
+                },
+                headers={"Retry-After": "3600"},
+            )
 
-    allowed, remaining, reset = await check_request_limit(
-        quota_kv,
-        request,
-        limit=30,
-        window_seconds=60,
-    )
+    rate_limiter = getattr(env, "REQUEST_RATE_LIMITER", None)
+    if rate_limiter is not None:
+        try:
+            allowed, remaining, reset = await check_durable_request_limit(
+                rate_limiter, request, limit=30, window_seconds=60
+            )
+        except Exception:
+            # Preserve availability if the new binding is not yet provisioned.
+            if quota_kv is None:
+                return await call_next(request)
+            allowed, remaining, reset = await check_request_limit(
+                quota_kv, request, limit=30, window_seconds=60
+            )
+    elif quota_kv is not None:
+        allowed, remaining, reset = await check_request_limit(
+            quota_kv, request, limit=30, window_seconds=60
+        )
+    else:
+        return await call_next(request)
 
     if not allowed:
         retry_after = max(reset - int(__import__("time").time()), 1)
@@ -106,7 +118,6 @@ async def protect_expensive_endpoints(request: Request, call_next):
         response.headers["X-RateLimit-Remaining"] = str(remaining)
         response.headers["X-RateLimit-Reset"] = str(reset)
     return response
-
 
 # ============================================================
 # CONFIGURATION
