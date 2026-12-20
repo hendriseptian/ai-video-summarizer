@@ -4649,7 +4649,7 @@ async def health():
             "ok",
 
         "version":
-            "9.3.0"
+            "10.0.0"
     }
 
 
