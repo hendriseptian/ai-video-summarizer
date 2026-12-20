@@ -6,6 +6,7 @@ import httpx2 as httpx
 
 from services.gemini_client import generate_content, GeminiAPIError
 from services.request_guard import check_request_limit
+from services.gemini_quota import check_daily_quota, record_usage
 
 import ast
 import hashlib
@@ -56,6 +57,22 @@ async def protect_expensive_endpoints(request: Request, call_next):
     quota_kv = getattr(env, "QUOTA_KV", None)
     if quota_kv is None:
         return await call_next(request)
+
+    daily_allowed, daily_usage, daily_reason = await check_daily_quota(
+        quota_kv, request, call_limit=100, token_limit=2000000
+    )
+    if not daily_allowed:
+        return JSONResponse(
+            status_code=429,
+            content={
+                "status": "error",
+                "message": "Daily AI usage limit reached. Please try again tomorrow.",
+                "error": "Daily AI usage limit reached. Please try again tomorrow.",
+                "error_type": daily_reason,
+                "http_status": 429,
+            },
+            headers={"Retry-After": "3600"},
+        )
 
     allowed, remaining, reset = await check_request_limit(
         quota_kv,
@@ -4891,6 +4908,11 @@ async def analyze(
             )
         finally:
             AI_USAGE_CONTEXT.reset(usage_token)
+
+        # Persist measured Gemini usage after a successful analysis.
+        quota_kv = getattr(env, "QUOTA_KV", None)
+        if quota_kv is not None:
+            await record_usage(quota_kv, request, ai_usage)
 
         # ----------------------------------------------------
         # FINAL RESPONSE
