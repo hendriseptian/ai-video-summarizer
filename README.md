@@ -38,6 +38,18 @@ The secret must be configured in the target Cloudflare Worker environment before
 
 The model defaults to `gemini-3.8-flash`. An optional non-secret `GEMINI_MODEL` environment variable can override the default after validating model access in Google AI Studio.
 
+## Transcript API configuration
+
+The app supports authenticated FreeTranscriptAPI requests. Configure the key as a Cloudflare Worker secret (never as a frontend variable or committed file):
+
+```bash
+npx wrangler secret put TRANSCRIPT_API_KEY
+```
+
+Create the key in the FreeTranscriptAPI dashboard. Its free account signup currently includes 1,000 one-time credits; each transcript lookup consumes one credit. Without this secret, requests use the provider's anonymous tier, which is limited to 20 requests per hour per IP and may be affected by shared Cloudflare egress traffic.
+
+After adding or changing the secret, deploy a new Worker version. A 429 from the transcript provider is distinct from the app's Gemini quota and request-rate limits.
+
 ## Local backend tests
 
 ```bash
