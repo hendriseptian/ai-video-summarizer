@@ -2525,9 +2525,12 @@ def normalize_advanced_intelligence(value):
         for item in arguments[:12]:
             if not isinstance(item, dict):
                 continue
+            assessment = normalize_text(item.get("assessment", "")).lower()
+            if assessment not in ["strong", "weak", "mixed", "unsupported"]:
+                assessment = "mixed"
             normalized_arguments.append({
                 "claim": normalize_text(item.get("claim", "")),
-                "assessment": normalize_text(item.get("assessment", "")),
+                "assessment": assessment,
                 "reasoning": normalize_text(item.get("reasoning", "")),
                 "supporting_evidence": normalize_evidence_records(
                     item.get("supporting_evidence", [])
@@ -2543,11 +2546,14 @@ def normalize_advanced_intelligence(value):
         for item in fact_items[:20]:
             if not isinstance(item, dict):
                 continue
+            classification = normalize_text(
+                item.get("classification", "inference")
+            ).lower()
+            if classification not in ["fact", "opinion", "inference"]:
+                classification = "inference"
             normalized_facts.append({
                 "statement": normalize_text(item.get("statement", "")),
-                "classification": normalize_text(
-                    item.get("classification", "inference")
-                ).lower(),
+                "classification": classification,
                 "reasoning": normalize_text(item.get("reasoning", "")),
                 "evidence": normalize_evidence_records(
                     [item] if item.get("quote") else item.get("evidence", [])
