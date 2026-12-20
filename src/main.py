@@ -1529,6 +1529,9 @@ Return JSON with:
   ]
 }
 
+Preserve exact transcript wording and timestamps in evidence records.
+Do not paraphrase quoted text or invent a timestamp.
+
 Use ONLY information contained in the transcript section.
 
 Do not invent facts.
