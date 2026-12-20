@@ -870,6 +870,47 @@ TAKEAWAYS:
 - Every inferential takeaway MUST begin with "Inference:".
 
 ============================================================
+
+ADVANCED INTELLIGENCE:
+Produce a structured advanced_intelligence object in addition to the legacy report fields.
+
+ROOT CAUSE ANALYSIS:
+- Identify a primary cause only when the source supports it.
+- Separate direct causes from contributing factors.
+- Include limitations when the source does not establish causality.
+- Attach exact source evidence with quote and timestamp.
+
+ARGUMENT EVALUATION:
+- Evaluate important claims as strong, weak, mixed, or unsupported.
+- Explain the reasoning and include supporting and counter evidence when available.
+- Do not treat absence of evidence as proof that a claim is false.
+
+FACT VS OPINION:
+- Classify selected important statements as fact, opinion, or inference.
+- Include a verbatim source quote, exact timestamp, and brief reasoning.
+
+CONTRADICTION DETECTION:
+- Include only material statements that genuinely conflict.
+- Distinguish direct contradiction from different context or time.
+- Provide two separately quoted statements and their timestamps.
+
+BIAS AND FRAMING:
+- Identify observable framing signals, emphasis, omissions, or loaded wording.
+- Do not infer intent or accuse manipulation without direct support.
+- Include evidence and a qualitative confidence level.
+
+EVIDENCE QUALITY:
+- Assess evidence strength and limitations in this transcript.
+- List knowledge gaps and unsupported claims. Do not use external knowledge.
+
+EVIDENCE FORMAT:
+Every evidence record MUST contain a verbatim quote, exact timestamp, reasoning,
+evidence_type, and confidence. Do not paraphrase quotes or invent timestamps.
+Keep excerpts concise. If exact evidence is unavailable, omit the record and state the limitation.
+
+Advanced findings should also inform existing Critical Analysis, Implications, Risk,
+and Recommendations fields so the current application continues to display useful conclusions.
+
 MASTER QUALITY CONTROL
 ============================================================
 
@@ -947,7 +988,32 @@ Return exactly:
         "reason": ""
       }
     ],
-    "takeaways": []
+    "takeaways": [],
+    "advanced_intelligence": {
+      "root_cause_analysis": {
+        "primary_cause": "",
+        "contributing_factors": [],
+        "reasoning": "",
+        "evidence": [],
+        "limitations": []
+      },
+      "argument_evaluation": [],
+      "fact_vs_opinion": [],
+      "contradictions": [],
+      "bias_and_framing": {
+        "signals": [],
+        "overall_assessment": "",
+        "confidence": "low",
+        "evidence": []
+      },
+      "evidence_quality": {
+        "overall": "low",
+        "strengths": [],
+        "gaps": [],
+        "unsupported_claims": []
+      },
+      "knowledge_gaps": []
+    }
   }
 }
 """
@@ -1068,6 +1134,10 @@ TRANSLATION RULES
    with "Inference:" in Indonesian as well. Keep the literal prefix
    "Inference:" so the application can recognize it consistently.
 
+10. Advanced intelligence must be translated field-by-field without changing analytical meaning.
+    Preserve all evidence quotes and timestamps EXACTLY; do not translate quoted source text.
+    Preserve the count and order of factors, claims, fact/opinion records, contradictions,
+    evidence records, and knowledge gaps. Translate only explanatory prose.
 10. Highlighted actor items must remain one-to-one with the English master.
     Preserve every person's name, official title, attendance status, and role/action.
     Translate the descriptive wording, but never translate or alter proper names.
@@ -1134,7 +1204,32 @@ OUTPUT:
         "reason": ""
       }
     ],
-    "takeaways": []
+    "takeaways": [],
+    "advanced_intelligence": {
+      "root_cause_analysis": {
+        "primary_cause": "",
+        "contributing_factors": [],
+        "reasoning": "",
+        "evidence": [],
+        "limitations": []
+      },
+      "argument_evaluation": [],
+      "fact_vs_opinion": [],
+      "contradictions": [],
+      "bias_and_framing": {
+        "signals": [],
+        "overall_assessment": "",
+        "confidence": "low",
+        "evidence": []
+      },
+      "evidence_quality": {
+        "overall": "low",
+        "strengths": [],
+        "gaps": [],
+        "unsupported_claims": []
+      },
+      "knowledge_gaps": []
+    }
   }
 }
 """
@@ -1165,7 +1260,14 @@ Return ONLY valid JSON with this structure:
   "numbers": [],
   "responses": [],
   "concerns": [],
-  "developments": []
+  "developments": [],
+  "evidence": [
+    {
+      "quote": "exact short quote from this transcript chunk",
+      "timestamp": "exact timestamp from the transcript",
+      "topic": "related issue or claim"
+    }
+  ]
 }
 """
 
@@ -1417,7 +1519,14 @@ Return JSON with:
   "numbers": [],
   "responses": [],
   "concerns": [],
-  "developments": []
+  "developments": [],
+  "evidence": [
+    {
+      "quote": "exact short quote from this transcript chunk",
+      "timestamp": "exact timestamp from the transcript",
+      "topic": "related issue or claim"
+    }
+  ]
 }
 
 Use ONLY information contained in the transcript section.
