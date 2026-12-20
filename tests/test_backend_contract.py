@@ -76,6 +76,31 @@ class BackendCompatibilityTests(unittest.TestCase):
             {"ok": True}
         )
 
+    def test_youtube_url_validation_uses_exact_hostname(self):
+        valid = "https://www.youtube.com/watch?v=8SffxP4cSpk"
+        self.assertEqual(
+            self.backend_main.normalize_youtube_url(valid),
+            valid
+        )
+        self.assertEqual(
+            self.backend_main.normalize_youtube_url(
+                "https://youtu.be/8SffxP4cSpk"
+            ),
+            valid
+        )
+        self.assertEqual(
+            self.backend_main.normalize_youtube_url(
+                "https://www.youtube.com/shorts/8SffxP4cSpk"
+            ),
+            valid
+        )
+        self.assertEqual(
+            self.backend_main.normalize_youtube_url(
+                "https://evil.example/youtube.com/watch?v=8SffxP4cSpk"
+            ),
+            ""
+        )
+
     def test_error_response_uses_real_http_status(self):
         response = self.backend_main.error_response(
             "Invalid request", "validation_error", 422
