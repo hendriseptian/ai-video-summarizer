@@ -5,6 +5,7 @@ from workers import asgi, env
 import httpx2 as httpx
 
 from services.gemini_client import generate_content, GeminiAPIError
+from services.request_guard import check_request_limit
 
 import ast
 import hashlib
@@ -35,6 +36,59 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+# ============================================================
+# REQUEST PROTECTION
+# ============================================================
+
+@app.middleware("http")
+async def protect_expensive_endpoints(request: Request, call_next):
+    """Apply a coarse per-client limit to AI-cost endpoints.
+
+    The existing API remains compatible. KV failures fail open so a
+    transient storage issue does not disable analysis or report generation.
+    """
+    protected_paths = {"/analyze", "/monitoring-report"}
+    if request.method != "POST" or request.url.path not in protected_paths:
+        return await call_next(request)
+
+    quota_kv = getattr(env, "QUOTA_KV", None)
+    if quota_kv is None:
+        return await call_next(request)
+
+    allowed, remaining, reset = await check_request_limit(
+        quota_kv,
+        request,
+        limit=30,
+        window_seconds=60,
+    )
+
+    if not allowed:
+        retry_after = max(reset - int(__import__("time").time()), 1)
+        return JSONResponse(
+            status_code=429,
+            content={
+                "status": "error",
+                "message": "Too many requests. Please wait before trying again.",
+                "error": "Too many requests. Please wait before trying again.",
+                "error_type": "rate_limit_exceeded",
+                "http_status": 429,
+            },
+            headers={
+                "Retry-After": str(retry_after),
+                "X-RateLimit-Limit": "30",
+                "X-RateLimit-Remaining": "0",
+                "X-RateLimit-Reset": str(reset),
+            },
+        )
+
+    response = await call_next(request)
+    response.headers["X-RateLimit-Limit"] = "30"
+    if remaining is not None:
+        response.headers["X-RateLimit-Remaining"] = str(remaining)
+        response.headers["X-RateLimit-Reset"] = str(reset)
+    return response
 
 
 # ============================================================
