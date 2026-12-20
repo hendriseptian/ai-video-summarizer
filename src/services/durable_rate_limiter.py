@@ -57,7 +57,8 @@ class RequestRateLimiter(DurableObject):
     """One serialized, persistent counter per client identity."""
 
     def __init__(self, ctx, env):
-        super().__init__(ctx, env)
+        self.ctx = ctx
+        self.env = env
         self.ctx.storage.sql.exec(
             """CREATE TABLE IF NOT EXISTS request_windows (
                 window_start INTEGER PRIMARY KEY,
