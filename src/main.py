@@ -4908,11 +4908,11 @@ async def analyze(
             )
         finally:
             AI_USAGE_CONTEXT.reset(usage_token)
-
-        # Persist measured Gemini usage after a successful analysis.
-        quota_kv = getattr(env, "QUOTA_KV", None)
-        if quota_kv is not None:
-            await record_usage(quota_kv, request, ai_usage)
+            # Persist all measured successful Gemini calls, even if a later
+            # analysis step fails. KV errors must never mask the main result.
+            quota_kv = getattr(env, "QUOTA_KV", None)
+            if quota_kv is not None and ai_usage.get("calls", 0) > 0:
+                await record_usage(quota_kv, request, ai_usage)
 
         # ----------------------------------------------------
         # FINAL RESPONSE
