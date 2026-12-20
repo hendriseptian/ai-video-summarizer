@@ -3731,6 +3731,32 @@ def validate_indonesian_translation(
                     + field_name
                 )
 
+    # Advanced intelligence list counts and source evidence must remain stable.
+    en_advanced = master_en.get("advanced_intelligence", {})
+    id_advanced = id_block.get("advanced_intelligence", {})
+    if not isinstance(en_advanced, dict):
+        en_advanced = {}
+    if not isinstance(id_advanced, dict):
+        id_advanced = {}
+
+    for section_name in [
+        "argument_evaluation",
+        "fact_vs_opinion",
+        "contradictions",
+        "knowledge_gaps"
+    ]:
+        en_items = en_advanced.get(section_name, [])
+        id_items = id_advanced.get(section_name, [])
+        if not isinstance(en_items, list):
+            en_items = []
+        if not isinstance(id_items, list):
+            id_items = []
+        if len(en_items) != len(id_items):
+            raise ValueError(
+                "Indonesian advanced translation changed item count: "
+                + section_name
+            )
+
     # Main issue must be complete.
     en_issue = master_en.get(
         "main_issue",
@@ -4003,6 +4029,11 @@ ANALYSIS NOTES:
         actor_source=combined_notes
     )
 
+    validate_advanced_evidence(
+        transcript_text,
+        analysis
+    )
+
     return (
         analysis,
         "chunked",
@@ -4058,6 +4089,11 @@ TRANSCRIPT:
                 result
             ),
             actor_source=transcript_text
+        )
+
+        validate_advanced_evidence(
+            transcript_text,
+            analysis
         )
 
         return (
