@@ -11,6 +11,7 @@ import hashlib
 import json
 import re
 from contextvars import ContextVar
+from urllib.parse import parse_qs, urlsplit
 
 
 # ============================================================
@@ -1569,49 +1570,55 @@ def error_response(
 def normalize_youtube_url(
     url
 ):
-    if not isinstance(
-        url,
-        str
-    ):
+    if not isinstance(url, str):
         return ""
 
-    url = url.strip()
-
-    if not url:
+    value = url.strip()
+    if not value:
         return ""
 
-    url = re.sub(
-        r"\s+",
-        "",
-        url
-    )
+    # Accept pasted bare YouTube hostnames, but validate the parsed host
+    # rather than matching a hostname substring inside an untrusted URL.
+    value = re.sub(r"\s+", "", value)
+    if "://" not in value:
+        value = "https://" + value
 
-    patterns = [
-        r"youtube\.com/watch\?[^#]*v=([A-Za-z0-9_-]{11})",
-        r"youtu\.be/([A-Za-z0-9_-]{11})",
-        r"youtube\.com/shorts/([A-Za-z0-9_-]{11})"
-    ]
+    try:
+        parsed = urlsplit(value)
+        host = (parsed.hostname or "").lower().rstrip(".")
+        if parsed.scheme.lower() not in ["http", "https"]:
+            return ""
+        if parsed.username or parsed.password:
+            return ""
+    except Exception:
+        return ""
 
-    for pattern in patterns:
+    video_id = ""
 
-        match = re.search(
-            pattern,
-            url,
-            re.IGNORECASE
-        )
+    if host in ["youtu.be", "www.youtu.be"]:
+        parts = [part for part in parsed.path.split("/") if part]
+        if parts:
+            video_id = parts[0]
 
-        if match:
+    elif host in [
+        "youtube.com",
+        "www.youtube.com",
+        "m.youtube.com"
+    ]:
+        path_parts = [part for part in parsed.path.split("/") if part]
+        if parsed.path.rstrip("/") == "/watch":
+            values = parse_qs(parsed.query).get("v", [])
+            if values:
+                video_id = values[0]
+        elif len(path_parts) >= 2 and path_parts[0].lower() in [
+            "shorts", "embed", "live"
+        ]:
+            video_id = path_parts[1]
 
-            video_id = match.group(
-                1
-            )
+    if not re.fullmatch(r"[A-Za-z0-9_-]{11}", video_id or ""):
+        return ""
 
-            return (
-                "https://www.youtube.com/watch?v="
-                + video_id
-            )
-
-    return ""
+    return "https://www.youtube.com/watch?v=" + video_id
 
 
 # ============================================================
