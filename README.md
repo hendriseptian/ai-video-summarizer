@@ -43,7 +43,7 @@ The model defaults to `gemini-3.8-flash`. An optional non-secret `GEMINI_MODEL` 
 The app supports authenticated FreeTranscriptAPI requests. Configure the key as a Cloudflare Worker secret (never as a frontend variable or committed file):
 
 ```bash
-npx wrangler secret put TRANSCRIPT_API_KEY
+npx wrangler secret put FREETRANSCRIPT_API_KEY
 ```
 
 Create the key in the FreeTranscriptAPI dashboard. Its free account signup currently includes 1,000 one-time credits; each transcript lookup consumes one credit. Without this secret, requests use the provider's anonymous tier, which is limited to 20 requests per hour per IP and may be affected by shared Cloudflare egress traffic.
