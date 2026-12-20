@@ -6,6 +6,7 @@ import httpx2 as httpx
 
 from services.gemini_client import generate_content, GeminiAPIError
 from services.request_guard import check_request_limit
+from services.gemini_quota import check_daily_quota, record_usage
 
 import ast
 import hashlib
@@ -56,6 +57,22 @@ async def protect_expensive_endpoints(request: Request, call_next):
     quota_kv = getattr(env, "QUOTA_KV", None)
     if quota_kv is None:
         return await call_next(request)
+
+    daily_allowed, daily_usage, daily_reason = await check_daily_quota(
+        quota_kv, request, call_limit=100, token_limit=2000000
+    )
+    if not daily_allowed:
+        return JSONResponse(
+            status_code=429,
+            content={
+                "status": "error",
+                "message": "Daily AI usage limit reached. Please try again tomorrow.",
+                "error": "Daily AI usage limit reached. Please try again tomorrow.",
+                "error_type": daily_reason,
+                "http_status": 429,
+            },
+            headers={"Retry-After": "3600"},
+        )
 
     allowed, remaining, reset = await check_request_limit(
         quota_kv,
@@ -4546,11 +4563,27 @@ AGGREGATION DATA:
 
 """ + aggregation_text
 
-        result = await run_ai(
-            MONITORING_SYSTEM_PROMPT,
-            prompt,
-            5000
-        )
+        # Track Gemini usage for report generation as well as video analysis.
+        ai_usage = {
+            "calls": 0,
+            "prompt_tokens": 0,
+            "output_tokens": 0,
+            "thinking_tokens": 0,
+            "total_tokens": 0,
+            "model_version": getattr(env, "GEMINI_MODEL", AI_MODEL)
+        }
+        usage_token = AI_USAGE_CONTEXT.set(ai_usage)
+        try:
+            result = await run_ai(
+                MONITORING_SYSTEM_PROMPT,
+                prompt,
+                5000
+            )
+        finally:
+            AI_USAGE_CONTEXT.reset(usage_token)
+            quota_kv = getattr(env, "QUOTA_KV", None)
+            if quota_kv is not None and ai_usage.get("calls", 0) > 0:
+                await record_usage(quota_kv, request, ai_usage)
 
         report = normalize_monitoring_report(
             parse_ai_json(result)
@@ -4891,6 +4924,11 @@ async def analyze(
             )
         finally:
             AI_USAGE_CONTEXT.reset(usage_token)
+            # Persist all measured successful Gemini calls, even if a later
+            # analysis step fails. KV errors must never mask the main result.
+            quota_kv = getattr(env, "QUOTA_KV", None)
+            if quota_kv is not None and ai_usage.get("calls", 0) > 0:
+                await record_usage(quota_kv, request, ai_usage)
 
         # ----------------------------------------------------
         # FINAL RESPONSE
