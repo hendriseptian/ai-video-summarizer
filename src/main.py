@@ -4022,6 +4022,8 @@ async def analyze_large_transcript(
         )
 
     notes = []
+    previous_context = ""
+    chunk_context_chars = 3000
 
     for index, chunk in enumerate(
         chunks,
@@ -4034,7 +4036,18 @@ async def analyze_large_transcript(
             + str(index)
             + " OF "
             + str(len(chunks))
-            + "\n\n"
+        )
+
+        if previous_context:
+            prompt += (
+                "\n\nPREVIOUS CHUNK CONTEXT (continuity only; "
+                "not evidence for this chunk):\n"
+                + previous_context
+            )
+
+        prompt += (
+            "\n\nCURRENT TRANSCRIPT CHUNK (the only source "
+            "for quotes and timestamps in this extraction):\n"
             + chunk
         )
 
@@ -4044,11 +4057,9 @@ async def analyze_large_transcript(
             2500
         )
 
-        notes.append(
-            extract_ai_text(
-                result
-            )
-        )
+        chunk_notes = extract_ai_text(result)
+        notes.append(chunk_notes)
+        previous_context = chunk_notes[:chunk_context_chars]
 
     combined_notes = "\n\n".join(
         notes
