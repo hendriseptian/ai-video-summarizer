@@ -6,6 +6,7 @@ on:
       - feature/advanced-intelligence-v1-2026-12-20
       - feature/request-protection-quota-v1-2026-12-20
       - feature/gemini-usage-quota-v2-2026-12-20
+      - feature/protection-v2-durable-rate-limit-2026-12-20
   pull_request:
     branches:
       - main
