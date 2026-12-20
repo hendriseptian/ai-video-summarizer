@@ -2514,11 +2514,11 @@ def validate_advanced_evidence(transcript_text, analysis):
     """Remove evidence references that cannot be matched to the original transcript."""
     transcript_lines = []
     for line in str(transcript_text or "").splitlines():
-        match = re.match(r"^\\[(.*?)\\]\\s*(.*)$", line.strip())
+        match = re.match(r"^\[(.*?)\]\s*(.*)$", line.strip())
         if match:
             transcript_lines.append({
                 "timestamp": match.group(1).strip(),
-                "text": re.sub(r"\\s+", " ", match.group(2)).strip().casefold()
+                "text": re.sub(r"\s+", " ", match.group(2)).strip().casefold()
             })
 
     stats = {"verified_items": 0, "rejected_items": 0}
@@ -2529,7 +2529,7 @@ def validate_advanced_evidence(transcript_text, analysis):
             return False
         quote = normalize_text(record.get("quote", record.get("evidence_quote", "")))
         timestamp = normalize_text(record.get("timestamp", "")).strip("[] ")
-        normalized_quote = re.sub(r"\\s+", " ", quote).strip().casefold()
+        normalized_quote = re.sub(r"\s+", " ", quote).strip().casefold()
         matched = any(
             line["timestamp"] == timestamp and normalized_quote
             and normalized_quote in line["text"]
