@@ -10,5 +10,21 @@
     {
       "binding": "QUOTA_KV"
     }
+  ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "REQUEST_RATE_LIMITER",
+        "class_name": "RequestRateLimiter"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "RequestRateLimiter"
+      ]
+    }
   ]
 }
