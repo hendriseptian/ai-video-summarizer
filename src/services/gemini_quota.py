@@ -38,6 +38,7 @@ async def read_usage(kv, request, now=None):
             "calls": max(int(data.get("calls", 0)), 0),
             "prompt_tokens": max(int(data.get("prompt_tokens", 0)), 0),
             "output_tokens": max(int(data.get("output_tokens", 0)), 0),
+            "thinking_tokens": max(int(data.get("thinking_tokens", 0)), 0),
             "total_tokens": max(int(data.get("total_tokens", 0)), 0),
         }
     except Exception:
@@ -63,14 +64,15 @@ async def record_usage(kv, request, usage, now=None):
     key, current = await read_usage(kv, request, now=now)
     if current is None:
         return False
-    delta = {
-        "calls": max(int(usage.get("calls", 0)), 0),
-        "prompt_tokens": max(int(usage.get("prompt_tokens", 0)), 0),
-        "output_tokens": max(int(usage.get("output_tokens", 0)), 0),
-        "total_tokens": max(int(usage.get("total_tokens", 0)), 0),
-    }
-    updated = {name: current[name] + delta[name] for name in current}
     try:
+        delta = {
+            "calls": max(int(usage.get("calls", 0) or 0), 0),
+            "prompt_tokens": max(int(usage.get("prompt_tokens", 0) or 0), 0),
+            "output_tokens": max(int(usage.get("output_tokens", 0) or 0), 0),
+            "thinking_tokens": max(int(usage.get("thinking_tokens", 0) or 0), 0),
+            "total_tokens": max(int(usage.get("total_tokens", 0) or 0), 0),
+        }
+        updated = {name: current[name] + delta[name] for name in current}
         await kv.put(
             key, json.dumps(updated, separators=(",", ":")),
             expiration_ttl=DEFAULT_USAGE_TTL_SECONDS
