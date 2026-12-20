@@ -2037,3 +2037,57 @@ button:focus-visible, input:focus-visible {
         max-height: 300px;
     }
 }
+
+
+/* Prevent Video Information tiles from touching or overflowing the card frame. */
+.meta-item {
+    box-sizing: border-box;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.meta-item span {
+    display: block;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+}
+
+@media (min-width: 801px) {
+    .video-card,
+    .transcript-card {
+        height: 286px;
+        min-height: 286px;
+    }
+
+    .video-card {
+        padding: 19px 22px 22px;
+    }
+
+    .video-info {
+        gap: 9px 10px;
+        align-content: start;
+    }
+
+    .video-info .meta-item {
+        min-height: 86px;
+        padding: 12px 13px;
+    }
+
+    #transcript {
+        height: 204px;
+        max-height: 204px;
+    }
+}
+
+@media (max-width: 800px) {
+    .video-card {
+        height: auto;
+        min-height: 190px;
+        padding-bottom: 20px;
+    }
+
+    .video-info .meta-item {
+        min-height: 0;
+    }
+}
