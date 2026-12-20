@@ -3619,149 +3619,143 @@ async def fetch_transcript(
     )
 
     if not normalized_url:
-
         raise ValueError(
             "Invalid YouTube URL."
         )
 
-    try:
+    # Use an account API key when configured. Without it, the provider
+    # applies a low anonymous limit to the shared Cloudflare egress IP.
+    transcript_api_key = getattr(
+        env,
+        "TRANSCRIPT_API_KEY",
+        None
+    )
 
+    headers = {}
+    if transcript_api_key:
+        headers["Authorization"] = (
+            "Bearer " + str(transcript_api_key).strip()
+        )
+
+    try:
         async with httpx.AsyncClient(
             timeout=AI_TIMEOUT,
             follow_redirects=True
         ) as client:
-
             response = await client.get(
                 TRANSCRIPT_API_URL,
                 params={
-                    "video_url":
-                        normalized_url
-                }
+                    "video_url": normalized_url
+                },
+                headers=headers
             )
-
     except Exception:
-
         raise RuntimeError(
-            "Unable to connect to the transcript service."
+            "Unable to connect to the transcript service. Please try again later."
         )
 
     if response.status_code != 200:
+        provider_code = ""
+        provider_message = ""
+        try:
+            error_data = response.json()
+            provider_error = error_data.get("error", {})
+            if isinstance(provider_error, dict):
+                provider_code = str(provider_error.get("code", "")).strip()
+                provider_message = str(provider_error.get("message", "")).strip()
+            elif isinstance(provider_error, str):
+                provider_message = provider_error.strip()
+        except Exception:
+            pass
+
+        if response.status_code == 429:
+            if not transcript_api_key:
+                raise RuntimeError(
+                    "Transcript provider limit reached (HTTP 429). "
+                    "The app is using anonymous access, which is limited to "
+                    "20 requests per hour per server IP. Configure the "
+                    "TRANSCRIPT_API_KEY Cloudflare secret to enable account-based credits."
+                )
+            raise RuntimeError(
+                "Transcript provider rate limit reached (HTTP 429). "
+                "Please wait and try again. "
+                + (provider_message[:240] if provider_message else "")
+            )
+
+        if response.status_code == 402:
+            raise RuntimeError(
+                "Transcript provider credits are exhausted. Please check the "
+                "FreeTranscriptAPI account balance."
+            )
+
+        if response.status_code == 401:
+            raise RuntimeError(
+                "Transcript provider rejected its API key. Check the "
+                "TRANSCRIPT_API_KEY Cloudflare secret."
+            )
+
+        if response.status_code == 404:
+            raise RuntimeError(
+                "No transcript is available for this YouTube video."
+            )
+
+        detail = provider_message or provider_code
         raise RuntimeError(
             "Transcript service returned HTTP "
             + str(response.status_code)
-            + "."
+            + (": " + detail[:240] if detail else ".")
         )
 
     try:
-
         data = response.json()
-
     except Exception:
-
         raise RuntimeError(
             "Transcript service returned invalid JSON."
         )
 
-    if not isinstance(
-        data,
-        dict
-    ):
-
+    if not isinstance(data, dict):
         raise RuntimeError(
             "Transcript service returned invalid data."
         )
 
-    segments = data.get(
-        "transcript",
-        []
-    )
-
-    if not isinstance(
-        segments,
-        list
-    ):
+    segments = data.get("transcript", [])
+    if not isinstance(segments, list):
         segments = []
 
     cleaned = []
-
     for segment in segments:
-
-        if not isinstance(
-            segment,
-            dict
-        ):
+        if not isinstance(segment, dict):
             continue
 
-        text = str(
-            segment.get(
-                "text",
-                ""
-            )
-        ).strip()
-
+        text = str(segment.get("text", "")).strip()
         if not text:
             continue
 
         try:
-
-            start = float(
-                segment.get(
-                    "start",
-                    0
-                )
-            )
-
+            start = float(segment.get("start", 0))
         except Exception:
-
             start = 0.0
 
         try:
-
-            duration = float(
-                segment.get(
-                    "duration",
-                    0
-                )
-            )
-
+            duration = float(segment.get("duration", 0))
         except Exception:
-
             duration = 0.0
 
-        cleaned.append(
-            {
-                "text":
-                    text,
-
-                "start":
-                    start,
-
-                "duration":
-                    duration
-            }
-        )
+        cleaned.append({
+            "text": text,
+            "start": start,
+            "duration": duration
+        })
 
     if not cleaned:
-
         raise RuntimeError(
             "Transcript is empty or unavailable for this video."
         )
 
     return {
-        "title":
-            data.get(
-                "title",
-                "Untitled Video"
-            ),
-
-        "language":
-            data.get(
-                "language",
-                "unknown"
-            ),
-
-        "transcript":
-            cleaned
+        "title": data.get("title", "Untitled Video"),
+        "language": data.get("language", "unknown"),
+        "transcript": cleaned
     }
 
 
