@@ -71,6 +71,24 @@ class GeminiQuotaTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(usage["calls"], 2)
         self.assertEqual(usage["total_tokens"], 40)
 
+    async def test_thinking_tokens_are_persisted(self):
+        kv = FakeKV()
+        await record_usage(
+            kv, FakeRequest(),
+            {"calls": 1, "thinking_tokens": 7, "total_tokens": 7},
+            now=1_800_000_000
+        )
+        _, usage = await read_usage(kv, FakeRequest(), now=1_800_000_000)
+        self.assertEqual(usage["thinking_tokens"], 7)
+
+    async def test_invalid_usage_metadata_does_not_raise(self):
+        result = await record_usage(
+            FakeKV(), FakeRequest(),
+            {"calls": "not-a-number", "total_tokens": None},
+            now=1_800_000_000
+        )
+        self.assertFalse(result)
+
     async def test_kv_failure_does_not_take_application_offline(self):
         allowed, usage, reason = await check_daily_quota(
             FakeKV(fail=True), FakeRequest(), now=1_800_000_000
