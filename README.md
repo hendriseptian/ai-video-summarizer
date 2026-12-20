@@ -10,6 +10,22 @@ YouTube transcript extraction and AI-powered video analysis.
 - Default model: `gemini-3.8-flash`
 - Transcript source: FreeTranscriptAPI
 
+## Advanced Intelligence v1
+
+The backend preserves the existing report contract and adds structured analysis for:
+
+- Root cause analysis and contributing factors
+- Argument evaluation
+- Fact, opinion, and inference classification
+- Material contradiction detection
+- Bias and framing signals
+- Evidence quality and knowledge gaps
+- Verbatim evidence quote and timestamp verification against the original transcript
+
+Long transcripts retain the existing chunked workflow. A compact prior-chunk context is carried forward for continuity, while evidence quotes must come from the current source chunk and are checked against the original transcript.
+
+The frontend is intentionally unchanged in this backend release. Existing report sections are still populated and can include stronger findings; the new structured `advanced_intelligence` object is also returned for a later UI integration.
+
 ## Gemini configuration
 
 Set the Gemini API key as a Cloudflare Worker secret. Never place the key in frontend files or commit it to this repository.
