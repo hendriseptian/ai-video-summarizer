@@ -44,6 +44,7 @@ app.add_middleware(
 AI_MODEL = "gemini-3.8-flash"
 
 MAX_ANALYZE_REQUEST_BYTES = 16384
+MAX_MONITORING_REQUEST_BYTES = 1000000
 MAX_TRANSCRIPT_CHARS = 300000
 
 TRANSCRIPT_API_URL = (
@@ -4197,7 +4198,22 @@ async def monitoring_report(
 
     try:
 
-        body = await request.json()
+        raw_body = await request.body()
+        if len(raw_body) > MAX_MONITORING_REQUEST_BYTES:
+            return error_response(
+                "Monitoring report request is too large.",
+                "request_too_large",
+                413
+            )
+
+        try:
+            body = json.loads(raw_body)
+        except json.JSONDecodeError:
+            return error_response(
+                "Invalid JSON request body.",
+                "invalid_json",
+                400
+            )
 
         if not isinstance(body, dict):
             return error_response(
