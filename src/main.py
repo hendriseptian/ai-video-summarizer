@@ -2378,6 +2378,206 @@ def enforce_inference_labels(analysis):
     return analysis
 
 
+def normalize_evidence_records(value):
+    if not isinstance(value, list):
+        return []
+
+    result = []
+    for item in value[:20]:
+        if not isinstance(item, dict):
+            continue
+        quote = normalize_text(item.get("quote", item.get("evidence_quote", "")))
+        timestamp = normalize_text(item.get("timestamp", ""))
+        if not quote or not timestamp:
+            continue
+        result.append({
+            "quote": quote,
+            "timestamp": timestamp,
+            "reasoning": normalize_text(item.get("reasoning", "")),
+            "evidence_type": normalize_text(item.get("evidence_type", "direct")) or "direct",
+            "confidence": normalize_text(item.get("confidence", "medium")).lower()
+                if normalize_text(item.get("confidence", "medium")).lower()
+                in ["low", "medium", "high"] else "medium"
+        })
+    return result
+
+
+def normalize_advanced_intelligence(value):
+    if not isinstance(value, dict):
+        value = {}
+
+    root = value.get("root_cause_analysis", {})
+    if not isinstance(root, dict):
+        root = {}
+
+    arguments = value.get("argument_evaluation", [])
+    normalized_arguments = []
+    if isinstance(arguments, list):
+        for item in arguments[:12]:
+            if not isinstance(item, dict):
+                continue
+            normalized_arguments.append({
+                "claim": normalize_text(item.get("claim", "")),
+                "assessment": normalize_text(item.get("assessment", "")),
+                "reasoning": normalize_text(item.get("reasoning", "")),
+                "supporting_evidence": normalize_evidence_records(
+                    item.get("supporting_evidence", [])
+                ),
+                "counter_evidence": normalize_evidence_records(
+                    item.get("counter_evidence", [])
+                )
+            })
+
+    fact_items = value.get("fact_vs_opinion", [])
+    normalized_facts = []
+    if isinstance(fact_items, list):
+        for item in fact_items[:20]:
+            if not isinstance(item, dict):
+                continue
+            normalized_facts.append({
+                "statement": normalize_text(item.get("statement", "")),
+                "classification": normalize_text(
+                    item.get("classification", "inference")
+                ).lower(),
+                "reasoning": normalize_text(item.get("reasoning", "")),
+                "evidence": normalize_evidence_records(
+                    [item] if item.get("quote") else item.get("evidence", [])
+                )
+            })
+
+    contradictions = value.get("contradictions", [])
+    normalized_contradictions = []
+    if isinstance(contradictions, list):
+        for item in contradictions[:12]:
+            if not isinstance(item, dict):
+                continue
+            normalized_contradictions.append({
+                "statement_a": normalize_text(item.get("statement_a", "")),
+                "statement_b": normalize_text(item.get("statement_b", "")),
+                "explanation": normalize_text(item.get("explanation", "")),
+                "evidence_a": normalize_evidence_records(
+                    item.get("evidence_a", [])
+                ),
+                "evidence_b": normalize_evidence_records(
+                    item.get("evidence_b", [])
+                )
+            })
+
+    bias = value.get("bias_and_framing", {})
+    if not isinstance(bias, dict):
+        bias = {}
+
+    quality = value.get("evidence_quality", {})
+    if not isinstance(quality, dict):
+        quality = {}
+
+    confidence = normalize_text(bias.get("confidence", "low")).lower()
+    if confidence not in ["low", "medium", "high"]:
+        confidence = "low"
+
+    quality_level = normalize_text(quality.get("overall", "low")).lower()
+    if quality_level not in ["low", "medium", "high"]:
+        quality_level = "low"
+
+    return {
+        "root_cause_analysis": {
+            "primary_cause": normalize_text(root.get("primary_cause", "")),
+            "contributing_factors": normalize_list(root.get("contributing_factors", [])),
+            "reasoning": normalize_text(root.get("reasoning", "")),
+            "evidence": normalize_evidence_records(root.get("evidence", [])),
+            "limitations": normalize_list(root.get("limitations", []))
+        },
+        "argument_evaluation": normalized_arguments,
+        "fact_vs_opinion": normalized_facts,
+        "contradictions": normalized_contradictions,
+        "bias_and_framing": {
+            "signals": normalize_list(bias.get("signals", [])),
+            "overall_assessment": normalize_text(bias.get("overall_assessment", "")),
+            "confidence": confidence,
+            "evidence": normalize_evidence_records(bias.get("evidence", []))
+        },
+        "evidence_quality": {
+            "overall": quality_level,
+            "strengths": normalize_list(quality.get("strengths", [])),
+            "gaps": normalize_list(quality.get("gaps", [])),
+            "unsupported_claims": normalize_list(quality.get("unsupported_claims", []))
+        },
+        "knowledge_gaps": normalize_list(value.get("knowledge_gaps", [])),
+        "evidence_validation": {
+            "verified_items": 0,
+            "rejected_items": 0
+        }
+    }
+
+
+def validate_advanced_evidence(transcript_text, analysis):
+    """Remove evidence references that cannot be matched to the original transcript."""
+    transcript_lines = []
+    for line in str(transcript_text or "").splitlines():
+        match = re.match(r"^\\[(.*?)\\]\\s*(.*)$", line.strip())
+        if match:
+            transcript_lines.append({
+                "timestamp": match.group(1).strip(),
+                "text": re.sub(r"\\s+", " ", match.group(2)).strip().casefold()
+            })
+
+    stats = {"verified_items": 0, "rejected_items": 0}
+
+    def valid_record(record):
+        if not isinstance(record, dict):
+            stats["rejected_items"] += 1
+            return False
+        quote = normalize_text(record.get("quote", record.get("evidence_quote", "")))
+        timestamp = normalize_text(record.get("timestamp", "")).strip("[] ")
+        normalized_quote = re.sub(r"\\s+", " ", quote).strip().casefold()
+        matched = any(
+            line["timestamp"] == timestamp and normalized_quote
+            and normalized_quote in line["text"]
+            for line in transcript_lines
+        )
+        if matched:
+            stats["verified_items"] += 1
+            return True
+        stats["rejected_items"] += 1
+        return False
+
+    def filter_evidence(node):
+        if isinstance(node, dict):
+            for key, value in list(node.items()):
+                if key in ["evidence", "supporting_evidence", "counter_evidence",
+                           "evidence_a", "evidence_b"] and isinstance(value, list):
+                    node[key] = [item for item in value if valid_record(item)]
+                else:
+                    filter_evidence(value)
+        elif isinstance(node, list):
+            for item in node:
+                filter_evidence(item)
+
+    if not isinstance(analysis, dict):
+        return stats
+
+    for language in ["en", "id"]:
+        language_block = analysis.get(language)
+        if not isinstance(language_block, dict):
+            continue
+        advanced = language_block.get("advanced_intelligence")
+        if not isinstance(advanced, dict):
+            continue
+        filter_evidence(advanced)
+        quality = advanced.setdefault("evidence_quality", {})
+        if stats["rejected_items"]:
+            gaps = quality.setdefault("gaps", [])
+            warning = (
+                str(stats["rejected_items"])
+                + " evidence reference(s) could not be verified against the original transcript."
+            )
+            if warning not in gaps:
+                gaps.append(warning)
+        advanced["evidence_validation"] = dict(stats)
+
+    return stats
+
+
 # ============================================================
 # NORMALIZE LANGUAGE BLOCK
 # ============================================================
@@ -2457,6 +2657,10 @@ def normalize_language_block(block):
 
         "takeaways": normalize_list(
             block.get("takeaways", [])
+        ),
+
+        "advanced_intelligence": normalize_advanced_intelligence(
+            block.get("advanced_intelligence", {})
         )
     }
 
