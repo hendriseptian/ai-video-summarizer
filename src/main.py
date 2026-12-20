@@ -1,7 +1,10 @@
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from workers import asgi, env
 import httpx2 as httpx
+
+from services.gemini_client import generate_content, GeminiAPIError
 
 import ast
 import hashlib
@@ -36,7 +39,10 @@ app.add_middleware(
 # CONFIGURATION
 # ============================================================
 
-AI_MODEL = "@cf/meta/llama-3.1-8b-instruct-fast"
+AI_MODEL = "gemini-3.8-flash"
+
+MAX_ANALYZE_REQUEST_BYTES = 16384
+MAX_TRANSCRIPT_CHARS = 300000
 
 TRANSCRIPT_API_URL = (
     "https://api.freetranscriptapi.com/v1/transcript"
@@ -1428,13 +1434,17 @@ def error_response(
     error_type="server_error",
     status=500
 ):
-    return {
+    content = {
         "status": "error",
         "message": message,
         "error": message,
         "error_type": error_type,
         "http_status": status
     }
+    return JSONResponse(
+        status_code=status,
+        content=content
+    )
 
 
 # ============================================================
@@ -1693,41 +1703,30 @@ async def run_ai(
     user_prompt,
     max_tokens=AI_MAX_TOKENS
 ):
-
-    payload = {
-        "messages": [
-            {
-                "role": "system",
-                "content": system_prompt
-            },
-            {
-                "role": "user",
-                "content": user_prompt
-            }
-        ],
-        "response_format": {
-            "type": "json_object"
-        },
-        "temperature": 0.0,
-        "seed": 42,
-        "max_tokens": max_tokens
-    }
+    """Single Gemini entry point used by every existing analysis workflow."""
+    api_key = getattr(
+        env,
+        "GEMINI_API_KEY",
+        None
+    )
+    model = getattr(
+        env,
+        "GEMINI_MODEL",
+        AI_MODEL
+    )
 
     try:
-
-        result = await env.AI.run(
-            AI_MODEL,
-            payload
+        return await generate_content(
+            api_key=api_key,
+            model=model,
+            system_prompt=system_prompt,
+            user_prompt=user_prompt,
+            max_output_tokens=max_tokens,
+            timeout=AI_TIMEOUT,
+            max_retries=2
         )
-
-        return result
-
-    except Exception as error:
-
-        raise RuntimeError(
-            "AI model request failed: "
-            + str(error)
-        )
+    except GeminiAPIError as error:
+        raise RuntimeError(str(error))
 
 
 # ============================================================
@@ -1857,6 +1856,27 @@ def extract_ai_text(
         result,
         dict
     ):
+
+        # Gemini generateContent response format.
+        candidates = result.get("candidates")
+        if isinstance(candidates, list) and candidates:
+            candidate = candidates[0]
+            if isinstance(candidate, dict):
+                content = candidate.get("content", {})
+                if isinstance(content, dict):
+                    parts = content.get("parts", [])
+                    if isinstance(parts, list):
+                        text_parts = [
+                            part.get("text", "")
+                            for part in parts
+                            if isinstance(part, dict)
+                            and isinstance(part.get("text"), str)
+                        ]
+                        combined = "\\n".join(
+                            item for item in text_parts if item
+                        ).strip()
+                        if combined:
+                            return combined
 
         if "response" in result:
 
@@ -4179,14 +4199,27 @@ async def analyze(
         # ----------------------------------------------------
 
         try:
+            raw_body = await request.body()
 
-            body = await request.json()
+            if len(raw_body) > MAX_ANALYZE_REQUEST_BYTES:
+                return error_response(
+                    "Request body is too large.",
+                    "request_too_large",
+                    413
+                )
 
-        except Exception:
+            body = json.loads(raw_body)
 
+        except json.JSONDecodeError:
             return error_response(
                 "Invalid JSON request body.",
                 "invalid_json",
+                400
+            )
+        except Exception:
+            return error_response(
+                "Unable to read request body.",
+                "invalid_request",
                 400
             )
 
@@ -4314,6 +4347,13 @@ async def analyze(
                 422
             )
 
+        if len(transcript_text) > MAX_TRANSCRIPT_CHARS:
+            return error_response(
+                "Transcript exceeds the supported analysis limit.",
+                "transcript_too_large",
+                413
+            )
+
         # ----------------------------------------------------
         # HASH
         # ----------------------------------------------------
@@ -4400,7 +4440,13 @@ async def analyze(
                     ),
 
                 "transcript_hash":
-                    transcript_hash
+                    transcript_hash,
+
+                "ai_provider":
+                    "gemini",
+
+                "ai_model":
+                    getattr(env, "GEMINI_MODEL", AI_MODEL)
             }
         }
 
