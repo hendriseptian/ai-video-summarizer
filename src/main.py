@@ -3625,10 +3625,11 @@ async def fetch_transcript(
 
     # Use an account API key when configured. Without it, the provider
     # applies a low anonymous limit to the shared Cloudflare egress IP.
-    transcript_api_key = getattr(
-        env,
-        "TRANSCRIPT_API_KEY",
-        None
+    # Keep compatibility with the secret already configured in Cloudflare.
+    # TRANSCRIPT_API_KEY remains supported as an optional alias.
+    transcript_api_key = (
+        getattr(env, "FREETRANSCRIPT_API_KEY", None)
+        or getattr(env, "TRANSCRIPT_API_KEY", None)
     )
 
     headers = {}
