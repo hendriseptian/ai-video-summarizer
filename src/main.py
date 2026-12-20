@@ -6,7 +6,7 @@ import httpx2 as httpx
 
 from services.gemini_client import generate_content, GeminiAPIError
 from services.request_guard import check_request_limit
-from services.durable_rate_limiter import check_durable_request_limit
+from services.durable_rate_limiter import RequestRateLimiter, check_durable_request_limit
 from services.gemini_quota import check_daily_quota, record_usage
 
 import ast
