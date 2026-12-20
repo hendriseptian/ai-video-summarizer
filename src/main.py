@@ -3534,43 +3534,17 @@ async def fetch_transcript(
                 }
             )
 
-    except Exception as error:
+    except Exception:
 
         raise RuntimeError(
-            "Failed to connect to transcript service: "
-            + str(error)
+            "Unable to connect to the transcript service."
         )
 
     if response.status_code != 200:
-
-        try:
-
-            error_data = response.json()
-
-            message = error_data.get(
-                "message",
-                (
-                    "Transcript service returned HTTP "
-                    + str(
-                        response.status_code
-                    )
-                )
-            )
-
-        except Exception:
-
-            message = (
-                response.text
-                or (
-                    "Transcript service returned HTTP "
-                    + str(
-                        response.status_code
-                    )
-                )
-            )
-
         raise RuntimeError(
-            message
+            "Transcript service returned HTTP "
+            + str(response.status_code)
+            + "."
         )
 
     try:
@@ -4611,8 +4585,7 @@ AGGREGATION DATA:
     except Exception as error:
 
         return error_response(
-            "Unexpected server error: "
-            + str(error),
+            "Unexpected server error. Please try again later.",
             "server_error",
             500
         )
@@ -4955,8 +4928,7 @@ async def analyze(
     except Exception as error:
 
         return error_response(
-            "Unexpected server error: "
-            + str(error),
+            "Unexpected server error. Please try again later.",
             "server_error",
             500
         )
