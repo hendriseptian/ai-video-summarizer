@@ -10,6 +10,7 @@ import ast
 import hashlib
 import json
 import re
+from contextvars import ContextVar
 
 
 # ============================================================
@@ -57,6 +58,8 @@ MAX_FINAL_CONTEXT_CHARS = 90000
 AI_TIMEOUT = 120.0
 
 AI_MAX_TOKENS = 5000
+
+AI_USAGE_CONTEXT = ContextVar("ai_usage_context", default=None)
 
 
 # ============================================================
@@ -1716,7 +1719,7 @@ async def run_ai(
     )
 
     try:
-        return await generate_content(
+        result = await generate_content(
             api_key=api_key,
             model=model,
             system_prompt=system_prompt,
@@ -1725,6 +1728,30 @@ async def run_ai(
             timeout=AI_TIMEOUT,
             max_retries=2
         )
+
+        usage_context = AI_USAGE_CONTEXT.get()
+        usage = result.get("usageMetadata", {})
+        if isinstance(usage_context, dict) and isinstance(usage, dict):
+            usage_context["calls"] += 1
+            usage_context["prompt_tokens"] += int(
+                usage.get("promptTokenCount", 0) or 0
+            )
+            usage_context["output_tokens"] += int(
+                usage.get("candidatesTokenCount", 0) or 0
+            )
+            usage_context["thinking_tokens"] += int(
+                usage.get("thoughtsTokenCount", 0) or 0
+            )
+            usage_context["total_tokens"] += int(
+                usage.get("totalTokenCount", 0) or 0
+            )
+            usage_context["model_version"] = result.get(
+                "modelVersion",
+                model
+            )
+
+        return result
+
     except GeminiAPIError as error:
         raise RuntimeError(str(error))
 
@@ -4366,13 +4393,26 @@ async def analyze(
         # AI ANALYSIS
         # ----------------------------------------------------
 
-        (
-            analysis,
-            analysis_mode,
-            total_chunks
-        ) = await analyze_transcript(
-            transcript_text
-        )
+        ai_usage = {
+            "calls": 0,
+            "prompt_tokens": 0,
+            "output_tokens": 0,
+            "thinking_tokens": 0,
+            "total_tokens": 0,
+            "model_version": getattr(env, "GEMINI_MODEL", AI_MODEL)
+        }
+
+        usage_token = AI_USAGE_CONTEXT.set(ai_usage)
+        try:
+            (
+                analysis,
+                analysis_mode,
+                total_chunks
+            ) = await analyze_transcript(
+                transcript_text
+            )
+        finally:
+            AI_USAGE_CONTEXT.reset(usage_token)
 
         # ----------------------------------------------------
         # FINAL RESPONSE
@@ -4446,7 +4486,10 @@ async def analyze(
                     "gemini",
 
                 "ai_model":
-                    getattr(env, "GEMINI_MODEL", AI_MODEL)
+                    getattr(env, "GEMINI_MODEL", AI_MODEL),
+
+                "ai_usage":
+                    ai_usage
             }
         }
 
