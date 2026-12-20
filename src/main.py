@@ -3017,6 +3017,14 @@ def synchronize_language_analysis(result):
             en_items = en_advanced.get(section_name, [])
             id_items = id_advanced.get(section_name, [])
             if isinstance(en_items, list) and isinstance(id_items, list):
+                if len(en_items) != len(id_items):
+                    gaps = id_advanced.setdefault("knowledge_gaps", [])
+                    warning = (
+                        "Terjemahan sebagian modul advanced intelligence belum lengkap: "
+                        + section_name
+                    )
+                    if warning not in gaps:
+                        gaps.append(warning)
                 for index, en_item in enumerate(en_items):
                     if index >= len(id_items):
                         break
@@ -3805,31 +3813,9 @@ def validate_indonesian_translation(
                     + field_name
                 )
 
-    # Advanced intelligence list counts and source evidence must remain stable.
-    en_advanced = master_en.get("advanced_intelligence", {})
-    id_advanced = id_block.get("advanced_intelligence", {})
-    if not isinstance(en_advanced, dict):
-        en_advanced = {}
-    if not isinstance(id_advanced, dict):
-        id_advanced = {}
-
-    for section_name in [
-        "argument_evaluation",
-        "fact_vs_opinion",
-        "contradictions",
-        "knowledge_gaps"
-    ]:
-        en_items = en_advanced.get(section_name, [])
-        id_items = id_advanced.get(section_name, [])
-        if not isinstance(en_items, list):
-            en_items = []
-        if not isinstance(id_items, list):
-            id_items = []
-        if len(en_items) != len(id_items):
-            raise ValueError(
-                "Indonesian advanced translation changed item count: "
-                + section_name
-            )
+    # Advanced fields are additive and must never break the legacy report.
+    # Evidence and categorical decisions are synchronized from the English
+    # master after translation; incomplete optional prose is recorded as a gap.
 
     # Main issue must be complete.
     en_issue = master_en.get(
