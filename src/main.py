@@ -19,7 +19,7 @@ from contextvars import ContextVar
 
 app = FastAPI(
     title="AI Video Summarizer API",
-    version="9.3.1"
+    version="10.0.0"
 )
 
 
@@ -4539,7 +4539,7 @@ async def root():
             "AI Video Summarizer API",
 
         "version":
-            "9.3.0"
+            "10.0.0"
     }
 
 
