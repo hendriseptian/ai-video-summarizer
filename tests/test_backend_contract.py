@@ -1,5 +1,7 @@
 import ast
 import pathlib
+import sys
+import types
 import unittest
 
 
@@ -11,6 +13,17 @@ class BackendCompatibilityTests(unittest.TestCase):
     def setUpClass(cls):
         cls.source = (ROOT / "src" / "main.py").read_text(encoding="utf-8")
         cls.tree = ast.parse(cls.source)
+
+        # Cloudflare Workers bindings are not available in GitHub Actions.
+        # Stub only the runtime bridge so the FastAPI module can be imported.
+        sys.path.insert(0, str(ROOT / "src"))
+        workers_stub = types.ModuleType("workers")
+        workers_stub.asgi = types.SimpleNamespace(entrypoint=lambda app: app)
+        workers_stub.env = types.SimpleNamespace(GEMINI_API_KEY=None)
+        sys.modules["workers"] = workers_stub
+
+        import main as backend_main
+        cls.backend_main = backend_main
 
     def test_backend_source_parses(self):
         compile(self.tree, "src/main.py", "exec")
@@ -47,6 +60,33 @@ class BackendCompatibilityTests(unittest.TestCase):
     def test_transcript_and_request_limits_are_defined(self):
         self.assertIn("MAX_ANALYZE_REQUEST_BYTES", self.source)
         self.assertIn("MAX_TRANSCRIPT_CHARS", self.source)
+
+    def test_gemini_response_text_is_extracted(self):
+        response = {
+            "candidates": [{
+                "content": {"parts": [{"text": '{"ok": true}'}]}
+            }]
+        }
+        self.assertEqual(
+            self.backend_main.extract_ai_text(response),
+            '{"ok": true}'
+        )
+        self.assertEqual(
+            self.backend_main.parse_ai_json(response),
+            {"ok": True}
+        )
+
+    def test_error_response_uses_real_http_status(self):
+        response = self.backend_main.error_response(
+            "Invalid request", "validation_error", 422
+        )
+        self.assertEqual(response.status_code, 422)
+        self.assertIn(b'"http_status":422', response.body)
+
+    def test_advanced_fields_and_usage_are_additive(self):
+        self.assertIn('"advanced_intelligence"', self.source)
+        self.assertIn('"ai_usage"', self.source)
+        self.assertIn('"ai_provider"', self.source)
 
 
 if __name__ == "__main__":
