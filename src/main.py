@@ -1872,7 +1872,7 @@ def extract_ai_text(
                             if isinstance(part, dict)
                             and isinstance(part.get("text"), str)
                         ]
-                        combined = "\\n".join(
+                        combined = "\n".join(
                             item for item in text_parts if item
                         ).strip()
                         if combined:
